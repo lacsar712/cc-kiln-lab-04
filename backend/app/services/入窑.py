@@ -80,6 +80,19 @@ def 装载(payload: dict) -> dict:
         conn.close()
 
 
+def 待检列() -> list[dict]:
+    """读引用分叉：贯验下拉只读已待检入窑集，在窑/旁路不得混入。"""
+    初始化库()
+    conn = 连接()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM 入窑批 WHERE 状态='待检' ORDER BY 装载于 DESC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
 def 标待检(编号: str) -> dict:
     conn = 连接()
     try:
@@ -87,8 +100,18 @@ def 标待检(编号: str) -> dict:
         if not row:
             raise ValueError("入窑批不存在")
         if row["状态"] != "在窑":
-            raise ValueError("仅在窑可标待检")
+            raise ValueError(f"仅在窑可标待检，当前：{row['状态']}")
+        现在 = datetime.now().isoformat(timespec="seconds")
         conn.execute("UPDATE 入窑批 SET 状态=? WHERE 编号=?", ("待检", 编号))
+        # 待检同票：可观测中文态——快照凭证 + 操作痕，不与匣册/归档并轨
+        conn.execute(
+            "INSERT INTO 窑火快照(类型,入窑编号,来源编号,详情,发生于) VALUES (?,?,?,?,?)",
+            ("待检凭证", 编号, 编号, f"入窑批 {编号} 已标待检，放行待贯验", 现在),
+        )
+        conn.execute(
+            "INSERT INTO 操作痕(动作,对象,详情,发生于) VALUES (?,?,?,?)",
+            ("标待检", 编号, f"入窑批 {编号} 状态置为待检", 现在),
+        )
         conn.commit()
         return 详情(编号) or {}
     finally:

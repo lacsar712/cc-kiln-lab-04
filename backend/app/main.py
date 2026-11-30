@@ -224,6 +224,14 @@ def api_入窑列表():
     return jsonify(入窑服.列表())
 
 
+@app.get("/api/入窑/待检")
+def api_入窑待检列():
+    err = _护()
+    if err:
+        return err
+    return jsonify(入窑服.待检列())
+
+
 @app.post("/api/入窑")
 def api_入窑装载():
     err = _护()
@@ -295,6 +303,14 @@ def api_对拍(lid: str):
         return jsonify({"错误": str(e)}), 400
 
 
+@app.get("/api/窑火快照")
+def api_窑火快照():
+    err = _护()
+    if err:
+        return err
+    return jsonify(贯验服.快照列(request.args.get("类型")))
+
+
 @app.get("/api/窑规")
 def api_窑规():
     err = _护()
@@ -343,6 +359,14 @@ def api_夹具峰值():
     if err:
         return err
     return jsonify(夹具服.造峰值不足())
+
+
+@app.post("/api/夹具/未待检贯验")
+def api_夹具未待检贯验():
+    err = _护()
+    if err:
+        return err
+    return jsonify(夹具服.装未待检贯验())
 
 
 

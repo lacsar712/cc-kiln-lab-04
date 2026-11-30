@@ -12,9 +12,11 @@ from pathlib import Path
 
 def 连接() -> sqlite3.Connection:
     数据目录.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(库路径)
+    conn = sqlite3.connect(库路径, timeout=5)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # 双席争窑时让后来者等待先到者提交，而非当场 database is locked
+    conn.execute("PRAGMA busy_timeout = 5000")
     return conn
 
 
@@ -77,6 +79,14 @@ CREATE TABLE IF NOT EXISTS 出窑检 (
   检于 TEXT NOT NULL,
   备注 TEXT NOT NULL DEFAULT '',
   FOREIGN KEY (入窑编号) REFERENCES 入窑批(编号)
+);
+CREATE TABLE IF NOT EXISTS 窑火快照 (
+  编号 INTEGER PRIMARY KEY AUTOINCREMENT,
+  类型 TEXT NOT NULL,
+  入窑编号 TEXT NOT NULL,
+  来源编号 TEXT NOT NULL DEFAULT '',
+  详情 TEXT NOT NULL,
+  发生于 TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS 窑规 (
   键 TEXT PRIMARY KEY,

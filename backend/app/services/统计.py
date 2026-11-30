@@ -16,6 +16,7 @@ def 水位() -> dict:
         已出 = _c("SELECT COUNT(*) FROM 出窑检")
         待装 = _c("SELECT COUNT(*) FROM 坯批 WHERE 状态='待装'")
         启用工艺 = _c("SELECT COUNT(*) FROM 工艺曲线 WHERE 状态='启用'")
+        半验影 = _c("SELECT COUNT(*) FROM 窑火快照 WHERE 类型='半验影'")
         窑位行 = conn.execute(
             "SELECT 窑位, COUNT(*) AS 数 FROM 入窑批 "
             "WHERE 状态 IN ('在窑','待检') GROUP BY 窑位"
@@ -26,6 +27,7 @@ def 水位() -> dict:
             "旁路待处置": 旁路,
             "已出窑检": 已出,
             "启用工艺": 启用工艺,
+            "半验影数": 半验影,
             "窑位占用": [dict(r) for r in 窑位行],
             "齐套灯": "绿" if 旁路 == 0 else "琥珀",
         }

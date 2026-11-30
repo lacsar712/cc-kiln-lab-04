@@ -9,6 +9,7 @@ from app.services import 入窑 as 入窑服
 from app.services import 坯批 as 坯批服
 from app.services import 工艺 as 工艺服
 from app.services import 旁路 as 旁路服
+from app.services import 贯验 as 贯验服
 
 
 def _读(名: str) -> dict:
@@ -47,6 +48,30 @@ def 造峰值不足() -> dict:
         工艺服.新建(data["工艺"])
     try:
         入窑服.装载(data["装载"])
+        return {"结果": "未拦住", "错误": None}
+    except ValueError as exc:
+        return {"结果": "已拦住", "错误": str(exc)}
+
+
+def 装未待检贯验() -> dict:
+    """夹具意图：入窑未标待检直接贯验，应被待检闸当场拦住。"""
+    data = _读("入窑样例_未待检贯验.json")
+    if not 坯批服.详情(data["坯批编号"]):
+        坯批服.新建(data["坯批"])
+    if not 工艺服.详情(data["工艺编号"]):
+        工艺服.新建(data["工艺"])
+    批 = 入窑服.装载(data["装载"])
+    assert 批["状态"] == "在窑"
+    try:
+        贯验服.提交(
+            {
+                "编号": data["贯验"]["编号"],
+                "入窑编号": data["装载"]["编号"],
+                "硬度": data["贯验"]["硬度"],
+                "色差": data["贯验"]["色差"],
+                "备注": data["贯验"].get("备注", ""),
+            }
+        )
         return {"结果": "未拦住", "错误": None}
     except ValueError as exc:
         return {"结果": "已拦住", "错误": str(exc)}

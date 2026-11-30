@@ -36,43 +36,95 @@ async function boot() {
   await ensureAuth();
   const app = document.getElementById("app");
   const msg = el("p");
-  const 入窑 = await api("/api/入窑");
-  const 可选 = 入窑.filter((r)=>["在窑","待检"].includes(r.状态));
-  const 选 = el("select", { id: "入窑编号" }, 可选.map((r)=>el("option",{value:r.编号, text:`${r.编号}`})));
+  // 读引用分叉：贯验下拉只读已待检入窑集，在窑/旁路不混入
+  const 待检 = await api("/api/入窑/待检");
+  const 选 = el("select", { id: "入窑编号" },
+    待检.length
+      ? 待检.map((r) => el("option", { value: r.编号, text: `${r.编号}（${r.窑位} · 待检）` }))
+      : [el("option", { value: "", text: "暂无待检入窑批，请先在入窑页标待检" })]);
   const form = el("div", { className: "form" }, [
     el("label", {}, ["贯验编号", el("input", { id: "编号" })]),
-    el("label", {}, ["入窑批", 选]),
+    el("label", {}, ["入窑批（仅待检）", 选]),
     el("label", {}, ["硬度", el("input", { id: "硬度", type: "number", step: "0.1", value: "7.2" })]),
     el("label", {}, ["色差", el("input", { id: "色差", type: "number", step: "0.1", value: "1.0" })]),
   ]);
   const snap = el("pre", { className: "card" });
-  const box = el("div");
+  const 硬度合计 = el("div", { className: "card" });
+  const 卡片区 = el("section", { className: "grid" });
+  const 表格区 = el("div");
+  const 归档区 = el("div");
+
   async function reload() {
-    const rows = await api("/api/贯验");
-    box.innerHTML="";
-    box.append(table(["编号","入窑","硬度","色差","结论","检于"], rows.map((r)=>[r.编号,r.入窑编号,String(r.硬度),String(r.色差),chip(r.结论),r.检于])));
+    const [rows, 快照] = await Promise.all([api("/api/贯验"), api("/api/窑火快照")]);
+    // 硬度合计独立于列表合并口：只加正账出窑检，不含半验影/拒回
+    const 合计 = rows.reduce((s, r) => s + Number(r.硬度 || 0), 0);
+    硬度合计.innerHTML = "";
+    硬度合计.append(el("h3", { text: "正账硬度合计（仅出窑检）" }),
+      el("div", { className: "v", text: 合计.toFixed(1) }),
+      el("p", { className: "hint", text: `共 ${rows.length} 条已检行；半验影单列归档不并入` }));
+
+    // 列表卡片：每条贯验一张卡，可展开详情
+    卡片区.innerHTML = "";
+    rows.forEach((r) => {
+      const 卡 = el("div", { className: "card" });
+      卡.append(
+        el("h3", { text: r.编号 }),
+        el("div", { className: "v", text: String(r.硬度) }),
+        el("p", { className: "hint", text: `入窑 ${r.入窑编号} · 色差 ${r.色差} · ${r.检于}` }),
+        el("div", {}, [chip(r.结论)]),
+        el("button", { className: "btn", text: "贯验详情", onclick: async () => {
+          try {
+            const d = await api(`/api/对拍/${r.入窑编号}`);
+            卡.querySelector(".detail").textContent = JSON.stringify(d, null, 2);
+          } catch (e) { msg.className = "err"; msg.textContent = e.message; }
+        }}),
+        el("pre", { className: "card detail" })
+      );
+      卡片区.appendChild(卡);
+    });
+
+    表格区.innerHTML = "";
+    表格区.append(el("h2", { text: "出窑检列表" }),
+      table(["编号", "入窑", "硬度", "色差", "结论", "检于"],
+        rows.map((r) => [r.编号, r.入窑编号, String(r.硬度), String(r.色差), chip(r.结论), r.检于])));
+
+    // 半验影/拒回单列归档，不与出窑检并轨
+    归档区.innerHTML = "";
+    归档区.append(el("h2", { text: "窑火快照归档（拒贯验 / 半验影 / 待检凭证）" }),
+      table(["类型", "入窑", "来源", "中文详情", "时间"],
+        快照.map((r) => [chip(r.类型), r.入窑编号, r.来源编号 || "—", r.详情, r.发生于])));
   }
-  app.innerHTML="";
-  app.append(el("h2",{text:"出窑硬度贯验"}), form,
-    el("div",{className:"row"},[
-      el("button",{className:"btn primary", text:"提交贯验", onclick: async ()=>{
-        try{
-          await api("/api/贯验",{method:"POST", body: JSON.stringify({
-            编号: 编号.value, 入窑编号: 入窑编号.value, 硬度: Number(硬度.value), 色差: Number(色差.value),
-          })});
-          msg.className="okmsg"; msg.textContent="贯验合格入账"; reload();
-        }catch(e){ msg.className="err"; msg.textContent=e.message; }
+
+  app.innerHTML = "";
+  app.append(el("h2", { text: "出窑硬度贯验（须先待检）" }),
+    el("p", { className: "hint", text: "未待检或已入旁路匣的入窑批，写口当场拒绝，拒回中文留痕，不做前端灰按钮。" }),
+    form,
+    el("div", { className: "row" }, [
+      el("button", { className: "btn primary", text: "提交贯验", onclick: async () => {
+        try {
+          await api("/api/贯验", { method: "POST", body: JSON.stringify({
+            编号: 编号.value, 入窑编号: 入窑编号.value,
+            硬度: Number(硬度.value), 色差: Number(色差.value),
+          }) });
+          msg.className = "okmsg"; msg.textContent = "贯验合格入账"; reload();
+        } catch (e) { msg.className = "err"; msg.textContent = e.message; }
       }}),
-      el("button",{className:"btn", text:"对拍当前入窑", onclick: async ()=>{
-        try{
+      el("button", { className: "btn", text: "对拍当前入窑（含禁验中文）", onclick: async () => {
+        try {
           const r = await api(`/api/对拍/${入窑编号.value}`);
           snap.textContent = JSON.stringify(r, null, 2);
-        }catch(e){ msg.className="err"; msg.textContent=e.message; }
+        } catch (e) { msg.className = "err"; msg.textContent = e.message; }
       }}),
-    ]), msg, snap, box);
+      el("button", { className: "btn", text: "夹具·未待检直接贯验", onclick: async () => {
+        const r = await api("/api/夹具/未待检贯验", { method: "POST", body: "{}" });
+        msg.className = r.结果 === "已拦住" ? "okmsg" : "err";
+        msg.textContent = `${r.结果}：${r.错误 || ""}`;
+        reload();
+      }}),
+    ]), msg, snap, 硬度合计, 卡片区, 表格区, 归档区);
   await reload();
 }
-boot().catch((e)=>{document.getElementById("app").textContent=e.message;});
+boot().catch((e) => { document.getElementById("app").textContent = e.message; });
 
   </script>
 </body>

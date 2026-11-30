@@ -46,10 +46,16 @@ async function boot() {
     el("label", {}, ["备注", el("input", { id: "备注" })]),
   ]);
   const box = el("div");
+  const 归档 = el("div");
   async function reload() {
-    const rows = await api("/api/旁路");
+    const [rows, 快照] = await Promise.all([api("/api/旁路"), api("/api/窑火快照?类型=半验影")]);
     box.innerHTML="";
     box.append(table(["编号","入窑","原因","状态","入匣于"], rows.map((r)=>[r.编号,r.入窑编号,r.原因,chip(r.状态),r.入匣于])));
+    // 半验影单列归档：旁路批被强贯验的拒绝痕迹，不并进出窑检
+    归档.innerHTML="";
+    归档.append(el("h2",{text:"半验影归档（旁路强贯验拒回，不充绿）"}),
+      table(["入窑","来源","中文详情","时间"],
+        快照.map((r)=>[r.入窑编号, r.来源编号 || "—", r.详情, r.发生于])));
   }
   app.innerHTML="";
   app.append(el("h2",{text:"裂窑旁路匣"}), form,
@@ -66,7 +72,7 @@ async function boot() {
         try{ await api("/api/夹具/色差旁路",{method:"POST",body:"{}"}); msg.className="okmsg"; msg.textContent="夹具旁路完成"; reload(); }
         catch(e){ msg.className="err"; msg.textContent=e.message; }
       }}),
-    ]), msg, box);
+    ]), msg, box, 归档);
   await reload();
 }
 boot().catch((e)=>{document.getElementById("app").textContent=e.message;});
